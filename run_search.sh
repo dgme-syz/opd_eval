@@ -1,0 +1,13 @@
+ASCEND_RT_VISIBLE_DEVICES=12,13 python search_thresholds.py \
+  --device npu \
+  --dataset /root/shenyz/opd_verl/data/math/openr1/openr1_no_think_10.parquet \
+  --student /root/models/Qwen3-0.6B \
+  --teacher /root/models/Qwen3-8B \
+  --limit 32 \
+  --budget 48 \
+  --batch-size 4 \
+  --math-grid 0,0.1,0.2,0.3,0.5,0.7,1.0 \
+  --high-conf-grid 0,0.01,0.05,0.1,0.15,0.25,0.4 \
+  --ordinary-grid 0,1e-6,1e-5,1e-4,1e-3 \
+  --margin-grid 0,0.2,0.4,0.6,0.8 \
+  --output-dir runs/threshold_search_qwen3_0.6b_vs_8b
