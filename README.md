@@ -41,7 +41,15 @@ cd /root/shenyz/opd_eval
 bash run_search_cuda.sh
 ```
 
-`search_thresholds.py --runner ray` shards the dataset across Ray workers.
-Each worker owns one student+teacher engine and reports partial correctness
-and teacher-replacement counts; the driver aggregates full-dataset accuracy,
-teacher token ratio, Pareto front, and single-parameter effect tables.
+`search_thresholds.py --runner ray --data-parallel-size DP
+--tensor-parallel-size TP` shards the dataset across `DP` Ray workers. Each
+worker reserves `TP` CUDA GPUs by default and creates one native vLLM TP engine
+for its shard. The driver aggregates full-dataset accuracy, teacher token
+ratio, Pareto front, and single-parameter effect tables.
+
+For example, `run_search_cuda.sh` defaults to `DP=2, TP=2` on
+`CUDA_VISIBLE_DEVICES=0,1,2,3`. Override with:
+
+```bash
+CUDA_VISIBLE_DEVICES=0,1 OPD_EVAL_DP=2 OPD_EVAL_TP=1 bash run_search_cuda.sh
+```

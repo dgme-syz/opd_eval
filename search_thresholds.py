@@ -464,7 +464,7 @@ def _run_ray(args: argparse.Namespace, rows: list[dict[str, Any]],
 
     if not ray.is_initialized():
         ray.init(address=args.ray_address)
-    worker_count = max(int(args.num_workers), 1)
+    worker_count = max(int(args.data_parallel_size), 1)
     shards = []
     for rank in range(worker_count):
         indices = list(range(rank, len(rows), worker_count))
@@ -481,8 +481,12 @@ def _run_ray(args: argparse.Namespace, rows: list[dict[str, Any]],
         for shard_rows, shard_questions, shard_ground_truths in shards
         if shard_rows
     ]
-    print(f"Running {len(candidates)} trials with {len(workers)} Ray workers "
-          f"on device={args.device}...")
+    print(
+        f"Running {len(candidates)} trials with DP={len(workers)} "
+        f"and TP={args.tensor_parallel_size} "
+        f"({args.gpus_per_worker:g} GPU(s)/worker, "
+        f"{len(workers) * args.gpus_per_worker:g} GPU(s) reserved) "
+        f"on device={args.device}...")
     partials = ray.get([worker.run.remote() for worker in workers])
 
     baseline_counts: dict[str, float] = {}
@@ -535,8 +539,15 @@ def main() -> None:
     parser.add_argument("--runner", choices=("local", "ray"),
                         default="local")
     parser.add_argument("--ray-address", default=None)
-    parser.add_argument("--num-workers", type=int, default=1)
-    parser.add_argument("--gpus-per-worker", type=float, default=1.0)
+    parser.add_argument("--data-parallel-size", "--dp", dest="data_parallel_size",
+                        type=int, default=1,
+                        help="Ray data-parallel worker count. Each worker "
+                             "runs one vLLM engine over a dataset shard.")
+    parser.add_argument("--num-workers", dest="data_parallel_size", type=int,
+                        help=argparse.SUPPRESS)
+    parser.add_argument("--gpus-per-worker", type=float, default=None,
+                        help="GPU resources reserved for each Ray worker. "
+                             "Defaults to tensor_parallel_size on CUDA.")
     parser.add_argument("--student", default="/root/models/Qwen3-0.6B")
     parser.add_argument("--teacher", default="/root/models/Qwen3-8B")
     parser.add_argument("--output-dir", default="runs/threshold_search")
@@ -573,10 +584,15 @@ def main() -> None:
     args = parser.parse_args()
 
     args.device = configure_runtime(args.device)
+    if args.gpus_per_worker is None:
+        args.gpus_per_worker = (
+            float(args.tensor_parallel_size)
+            if args.runner == "ray" and args.device == "cuda" else 0.0)
     if (args.runner == "ray" and args.device == "cuda"
             and args.gpus_per_worker < args.tensor_parallel_size):
         raise ValueError("--gpus-per-worker must be >= --tensor-parallel-size "
-                         "when each Ray worker creates a CUDA TP engine.")
+                         "so each Ray DP worker can create a native vLLM "
+                         "TP engine.")
 
     rows = load_rows(Path(args.dataset))
     rows = rows[args.offset:args.offset + args.limit]

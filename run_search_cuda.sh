@@ -1,9 +1,13 @@
-CUDA_VISIBLE_DEVICES=0,1 python search_thresholds.py \
+CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0,1,2,3}
+OPD_EVAL_DP=${OPD_EVAL_DP:-2}
+OPD_EVAL_TP=${OPD_EVAL_TP:-2}
+export CUDA_VISIBLE_DEVICES
+
+python search_thresholds.py \
   --device cuda \
   --runner ray \
-  --num-workers 2 \
-  --gpus-per-worker 1 \
-  --tensor-parallel-size 1 \
+  --data-parallel-size "${OPD_EVAL_DP}" \
+  --tensor-parallel-size "${OPD_EVAL_TP}" \
   --dataset /root/shenyz/opd_verl/data/math/openr1/openr1_no_think_10.parquet \
   --student /root/models/Qwen3-0.6B \
   --teacher /root/models/Qwen3-8B \
